@@ -97,12 +97,16 @@ def alert_channel(guild, entry):
     return find_channel(guild, endswith=DEFAULT_CHANNEL_ENDSWITH)
 
 
+def _norm(name):
+    return name.replace("\u2019", "'").lower()
+
+
 @bot.event
 async def on_ready():
     print(f"[bot] logged in as {bot.user} ({bot.user.id})", flush=True)
     for guild in bot.guilds:
         print(f"[bot] in server: {guild.name} ({guild.id})", flush=True)
-        if not GUILD_NAME or guild.name == GUILD_NAME:
+        if not GUILD_NAME or _norm(guild.name) == _norm(GUILD_NAME):
             await load_handles_from_discord(guild)
             await ensure_commands_post(guild)
     if not live_watch_loop.is_running():
@@ -218,7 +222,10 @@ async def check_handle_live(handle):
 
 def get_guild():
     if GUILD_NAME:
-        return discord.utils.get(bot.guilds, name=GUILD_NAME)
+        for guild in bot.guilds:
+            if _norm(guild.name) == _norm(GUILD_NAME):
+                return guild
+        return None
     return bot.guilds[0] if bot.guilds else None
 
 
