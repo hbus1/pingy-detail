@@ -3,7 +3,7 @@
   "default_channel_endswith": "self-promo",
   "guild_name": "Detail's Wash & Talk",
   "live_poll_seconds": 30,
-  "post_poll_seconds": 300,
+  "post_poll_seconds": 30,
   "special_channel_contains": "going-live",
   "special_handle": "theofficialdetail",
   "staff_role_name": "Mod"
