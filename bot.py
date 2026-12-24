@@ -83,9 +83,10 @@ def entry_mode(entry):
 
 def find_channel(guild, endswith=None, contains=None):
     for ch in guild.text_channels:
-        if endswith and ch.name.endswith(endswith):
+        name = ch.name.lower().replace(" ", "-").replace("_", "-")
+        if endswith and name.endswith(endswith):
             return ch
-        if contains and contains in ch.name:
+        if contains and contains in name:
             return ch
     return None
 
