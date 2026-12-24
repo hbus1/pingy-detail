@@ -12,10 +12,10 @@ Pingy Detail — TikTok live + post notifications for Detail's Wash & Talk.
 @theofficialdetail is special: alerts go to #detail's-going-live,
 lives + posts, always @everyone.
 
-Post alerts: TikTok blocks reading a creator's video list directly, so
-the bot watches the profile's public video count; when it goes up, it
-posts that they uploaded, linking their profile. First check after
-adding someone just records the count (no alert for old videos).
+Post alerts: the bot watches the profile's public video count; when it
+goes up, it grabs the newest video's direct link from TikTok's public
+embed page and posts that. First check after adding someone just records
+the count (no alert for old videos).
 
 Watch list lives in a do-not-delete bot message in #bot-commands
 (the fridge note) so it survives restarts. Token from DISCORD_TOKEN.
@@ -291,6 +291,26 @@ def fetch_video_count(handle):
     return int(stats["videoCount"])
 
 
+def fetch_latest_video_url(handle):
+    """Direct link to the newest video, via TikTok's public embed page.
+
+    The profile page hides the video list, but the embed page lists recent
+    videos (pinned ones first, so take the biggest ID = newest). Returns
+    None if it fails; caller falls back to the profile link.
+    """
+    req = urllib.request.Request(
+        f"https://www.tiktok.com/embed/@{handle}",
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                               "AppleWebKit/537.36 Chrome/131 Safari/537.36",
+                 "Accept-Language": "en-US"})
+    html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", "ignore")
+    ids = re.findall(r"/video/(\d{15,})", html)
+    if not ids:
+        return None
+    newest = max(ids, key=int)
+    return f"https://www.tiktok.com/@{handle}/video/{newest}"
+
+
 @tasks.loop(seconds=POST_POLL_SECONDS)
 async def post_watch_loop():
     guild = get_guild()
@@ -320,9 +340,14 @@ async def post_watch_loop():
                 print(f"[tiktok] alert channel not found for {handle}")
                 continue
             try:
+                link = None
+                try:
+                    link = await asyncio.to_thread(fetch_latest_video_url, handle)
+                except Exception as e:
+                    print(f"[tiktok] latest-video lookup failed for {handle}: {e}")
                 await channel.send(
                     f"{'@everyone ' if ping else ''}🎬 @{handle} just posted a **new TikTok** — go show it some love!\n"
-                    f"https://www.tiktok.com/@{handle}",
+                    f"{link or f'https://www.tiktok.com/@{handle}'}",
                     allowed_mentions=discord.AllowedMentions(
                         everyone=ping, users=False, roles=False),
                 )
@@ -353,7 +378,7 @@ async def on_message(message):
             return
         handle = parts[1].lstrip("@").strip()
         flags = {p.lower() for p in parts[2:]}
-        entry = {"handle": handle, "posts": "posts" in flags,
+        entry = {"handle": handle, "posts": bool(flags & {"posts", "post"}),
                  "ping": "ping" in flags, "video_count": None}
         handles[str(message.author.id)] = entry
         persist(message.guild)
@@ -433,6 +458,8 @@ async def ensure_commands_post(guild):
             return
         async for msg in channel.history(limit=50):
             if msg.author == bot.user and COMMANDS_MARKER in msg.content:
+                if msg.content != COMMANDS_TEXT:
+                    await msg.edit(content=COMMANDS_TEXT)
                 return
         await channel.send(COMMANDS_TEXT)
         print(f"[commands] posted commands list in #{channel.name}")
