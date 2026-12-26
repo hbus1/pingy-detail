@@ -9,8 +9,8 @@ Pingy Detail — TikTok live + post notifications for Detail's Wash & Talk.
   !removetiktok                 remove your own (Mod: !removetiktok @Handle)
   !tiktoklist                   who's being watched, and how
 
-@theofficialdetail is special: alerts go to #detail's-going-live,
-lives + posts, always @everyone.
+@theofficialdetail is special: live alerts go to #detail's-going-live,
+post alerts go to #tik-tok-post, lives + posts, always @everyone.
 
 Post alerts: the bot watches the profile's public video count; when it
 goes up, it grabs the newest video's direct link from TikTok's public
@@ -55,6 +55,8 @@ COMMANDS_CHANNEL_ENDSWITH = CONFIG.get("commands_channel_endswith", "bot-command
 STAFF_ROLE_NAME = CONFIG.get("staff_role_name", "Mod")
 SPECIAL_HANDLE = CONFIG.get("special_handle", "theofficialdetail").lower()
 SPECIAL_CHANNEL_CONTAINS = CONFIG.get("special_channel_contains", "going-live")
+SPECIAL_POST_CHANNEL_ENDSWITH = CONFIG.get(
+    "special_post_channel_endswith", "tik-tok-post")
 DEFAULT_CHANNEL_ENDSWITH = CONFIG.get("default_channel_endswith", "self-promo")
 LIVE_POLL_SECONDS = int(CONFIG.get("live_poll_seconds", 60))
 POST_POLL_SECONDS = int(CONFIG.get("post_poll_seconds", 300))
@@ -91,9 +93,16 @@ def find_channel(guild, endswith=None, contains=None):
     return None
 
 
-def alert_channel(guild, entry):
+def alert_channel(guild, entry, kind="live"):
     _, _, special = entry_mode(entry)
     if special:
+        if kind == "post":
+            channel = find_channel(
+                guild, endswith=SPECIAL_POST_CHANNEL_ENDSWITH)
+            if channel is not None:
+                return channel
+            print(f"[tiktok] #{SPECIAL_POST_CHANNEL_ENDSWITH} not found; "
+                  "falling back to the going-live channel for post alert")
         return find_channel(guild, contains=SPECIAL_CHANNEL_CONTAINS)
     return find_channel(guild, endswith=DEFAULT_CHANNEL_ENDSWITH)
 
@@ -335,7 +344,7 @@ async def post_watch_loop():
             print(f"[tiktok] post baseline for {handle}: {count} videos")
             continue
         if count > old:
-            channel = alert_channel(guild, entry)
+            channel = alert_channel(guild, entry, kind="post")
             if channel is None:
                 print(f"[tiktok] alert channel not found for {handle}")
                 continue
@@ -383,7 +392,9 @@ async def on_message(message):
         handles[str(message.author.id)] = entry
         persist(message.guild)
         posts, ping, special = entry_mode(entry)
-        where = "detail's-going-live" if special else DEFAULT_CHANNEL_ENDSWITH
+        where = ("detail's-going-live for lives, "
+                 f"{SPECIAL_POST_CHANNEL_ENDSWITH} for posts"
+                 if special else DEFAULT_CHANNEL_ENDSWITH)
         what = "lives + posts" if posts else "lives"
         await message.reply(
             f"✅ Got it — watching **@{handle}** ({what}"
