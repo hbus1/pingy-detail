@@ -525,7 +525,21 @@ def main():
         raise SystemExit("DISCORD_TOKEN environment variable is not set.")
     if os.environ.get("PORT"):
         _start_keep_alive()
-    bot.run(token)
+    try:
+        bot.run(token)
+    except discord.HTTPException as e:
+        if e.status != 429:
+            raise
+        # Discord rate-limited the login (seen 2026-12-29/30 on Pingy:
+        # last good login Dec 29 10:39 AM, then 429 at 8:16 PM and again
+        # Dec 30 8:03 PM). Crashing here makes Render restart us and poke
+        # Discord again, which keeps the block alive. Instead stay up
+        # quietly (keep-alive still answers) for 30 minutes, then exit so
+        # Render restarts us for one fresh try. Same fix as Strawberry.
+        print("[bot] Discord 429 at login; waiting 30 minutes before exit "
+              "so we stop poking it", flush=True)
+        time.sleep(1800)
+        raise SystemExit("Discord 429 cooldown done; restarting for one retry")
 
 
 if __name__ == "__main__":
